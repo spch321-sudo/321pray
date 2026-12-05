@@ -44,7 +44,7 @@
 <div id="toast" class="toast"></div>
 <script src="xz2.js?v=xz1103"></script>
 <script>
-var APPVER = '1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109';
+var APPVER = '1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205';
 var KEY = 'pr321';
 var SVC = { xz: 'https://xiaozhi-proxy.spch321.workers.dev', tts: 'https://azure-tts.spch321.workers.dev', model: 'claude-sonnet-4-6' };
 function $(s, r) { return (r || document).querySelector(s); }
@@ -135,7 +135,7 @@ var AUPD = (function () {
     ver: function () { return APPVER; },
     pfx: 'pr321-',
     sw: 'sw.js',
-    busy: function () { return BUSY; },
+    busy: function () { return BUSY || (typeof chatBusy !== 'undefined' && chatBusy); },
     toast: function (m) { toast(m); },
     lang: function () { return (typeof L === 'function') ? L() : ''; },
     before: function () {  }
@@ -883,6 +883,62 @@ function trim(s) { return String(s || '').replace(/^\s+|\s+$/g, ''); }
 function qa(sel, root) { return $$(sel, root); }
 function eachA(a, f) { for (var i = 0; i < a.length; i++) f(a[i], i); }
 function Q(s) { return isEN() ? '“' + s + '”' : '「' + s + '」'; }
+var STREAM_OK = typeof ReadableStream === 'function' && typeof TextDecoder === 'function' && typeof Response !== 'undefined' && !!Response.prototype && ('body' in Response.prototype) && typeof AbortController === 'function' && typeof fetch === 'function';
+var CHAT_AC = null, CHAT_GONE = false;
+try { window.addEventListener('pagehide', function () { CHAT_GONE = true; try { if (CHAT_AC) { CHAT_AC.abort(); } } catch (e) {} }); window.addEventListener('pageshow', function () { CHAT_GONE = false; }); } catch (e) {}
+function readSSE(res, onDelta, idleMs, ac) {
+  var rd = res.body.getReader(), dec = new TextDecoder('utf-8'), buf = '', out = '', stop = '', err = '', cut = false, idle = 0, fin = false;
+  function arm() { clearTimeout(idle); idle = setTimeout(function () { cut = true; try { ac.abort(); } catch (e) {} }, idleMs); }
+  function eat(blk) {
+    blk.split(/\r?\n/).forEach(function (line) {
+      if (line.indexOf('data:') !== 0) { return; }
+      var j; try { j = JSON.parse(line.slice(5).replace(/^\s+/, '')); } catch (e) { return; } if (!j) { return; }
+      if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && j.delta.text) { out += j.delta.text; try { onDelta(out); } catch (e) {} }
+      else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) { stop = j.delta.stop_reason; fin = true; }
+      else if (j.type === 'message_stop') { fin = true; }
+      else if (j.type === 'error') { err = (j.error && j.error.message) || 'stream error'; }
+    });
+  }
+  arm();
+  function pump() {
+    return rd.read().then(function (x) {
+      if (x.done) { return; }
+      arm(); buf += dec.decode(x.value, { stream: true });
+      var k; while ((k = buf.search(/\r?\n\r?\n/)) >= 0) { var blk = buf.slice(0, k); buf = buf.slice(k).replace(/^\r?\n\r?\n/, ''); eat(blk); }
+      return pump();
+    });
+  }
+  return pump().then(function () { if (buf.replace(/\s+/g, '')) { eat(buf); } }, function () { cut = true; }).then(function () { clearTimeout(idle); if (out && !fin) { cut = true; } return { out: out, stop: stop, err: err, cut: cut }; });   /* 沒收到結尾事件就斷了：當作被截斷 */
+}
+
+/* 小智回答串流（-st1205）：payload 與原本相同，只多 stream:true；Worker 回 JSON 就照舊。onPart 沒給或不支援就走原本 ajax。
+   回呼 cb(st, txt) 與 ajax 一樣；串流結果合成一份 Anthropic JSON，讓原本的解析與截斷判斷不用改。 */
+function xzCall(payload, onPart, cb) {
+  if (!onPart || !STREAM_OK) { ajax('POST', SVC.xz, payload, null, cb); return; }
+  var p = {}, k; for (k in payload) { if (payload.hasOwnProperty(k)) p[k] = payload[k]; } p.stream = true;
+  var ac = new AbortController(), tm = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 75000);
+  CHAT_AC = ac;
+  fetch(SVC.xz, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p), signal: ac.signal }).then(function (res) {
+    if (!res.ok) { clearTimeout(tm); return { st: res.status, txt: '' }; }
+    var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+    if (/text\/event-stream/i.test(ct) && res.body && res.body.getReader) {
+      clearTimeout(tm);   /* 已經開始收字，改由「閒置 30 秒」把關 */
+      return readSSE(res, onPart, 30000, ac).then(function (g) { return { sse: g }; });
+    }
+    clearTimeout(tm);
+    return res.text().then(function (t) { return { st: 200, txt: t }; }, function () { return { st: 0, txt: '' }; });
+  }).then(function (r) {
+    clearTimeout(tm); CHAT_AC = null;
+    if (r.sse) {
+      var g = r.sse;
+      if (CHAT_GONE) { cb(0, null); return; }
+      if (!g.out) { ajax('POST', SVC.xz, payload, null, cb); return; }   /* 空串流：改用非串流再試一次 */
+      cb(200, JSON.stringify({ content: [{ type: 'text', text: g.out }], stop_reason: (g.cut || g.err) ? 'max_tokens' : (g.stop || '') }));
+      return;
+    }
+    cb(r.st, r.txt);
+  }, function (e) { clearTimeout(tm); CHAT_AC = null; cb((e && e.name === 'AbortError' && !CHAT_GONE) ? -1 : 0, null); });
+}
 function ajax(method, url, body, type, cb, headers, tmo) {
 var x = new XMLHttpRequest();
 try { x.open(method, url, true); } catch (e) { cb(0, null); return; }
@@ -1450,10 +1506,10 @@ function chatLogHtml() {
 if (!S.chat.length) return '<div class="empty" style="text-align:left">' + esc(T('xzHi')) + '<br><span class="xs">' + esc(T('xzNote')) + '</span>' + xzQuickHtml() + '</div>'; var h = '';
 eachA(S.chat, function (m, i) {
 if (m.role === 'user') { h += '<div class="msg user">' + esc(m.text) + '</div>'; return; }
-var lg = !m.wait && !m.cont && msgLong(m), fd = lg && m.fold;
+var lv = !!(m.live && chatBusy), lg = !m.wait && !m.cont && !lv && msgLong(m), fd = lg && m.fold;
 h += '<div class="msg ai' + (fd ? ' fold' : '') + '" id="msg' + i + '"><div class="msg-body">' + (m.wait ? '<span class="typing"><i></i><i></i><i></i></span> ' + esc(T('thinking')) : mdToHtml(m.text)) + (m.cont ? '<p class="xs"><span class="typing"><i></i><i></i><i></i></span> ' + esc(T('xzCont')) + '</p>' : '') + '</div>' +
 (lg ? '<button class="msg-more" data-act="msgfold" data-i="' + i + '">' + esc(T(fd ? 'foldMore' : 'foldLess')) + '</button>' : '') +
-(m.wait || m.cont ? '' : '<div class="msg-actions"><button class="msg-act' + (isFav(m.text) ? ' on' : '') + '" data-act="msgfav" data-i="' + i + '">★ ' + T('favB') + '</button><button class="msg-act" data-act="msgshare" data-i="' + i + '">↗ ' + T('share') + '</button><button class="msg-act" data-act="msgask" data-i="' + i + '">💬 ' + T('askMore') + '</button><button class="msg-act" data-act="msgcard" data-i="' + i + '">🖼 ' + T('makeCard') + '</button><button class="msg-act" data-act="msgcopy" data-i="' + i + '">⧉ ' + T('copy') + '</button><button class="msg-act" data-act="msgtts" data-i="' + i + '">🔊</button><button class="msg-act" data-act="msgdel" data-i="' + i + '">✕</button></div>' + (i === S.chat.length - 1 && m.ok && !chatBusy ? fuHtml() : '')) + '</div>';
+(m.wait || m.cont || lv ? '' : '<div class="msg-actions"><button class="msg-act' + (isFav(m.text) ? ' on' : '') + '" data-act="msgfav" data-i="' + i + '">★ ' + T('favB') + '</button><button class="msg-act" data-act="msgshare" data-i="' + i + '">↗ ' + T('share') + '</button><button class="msg-act" data-act="msgask" data-i="' + i + '">💬 ' + T('askMore') + '</button><button class="msg-act" data-act="msgcard" data-i="' + i + '">🖼 ' + T('makeCard') + '</button><button class="msg-act" data-act="msgcopy" data-i="' + i + '">⧉ ' + T('copy') + '</button><button class="msg-act" data-act="msgtts" data-i="' + i + '">🔊</button><button class="msg-act" data-act="msgdel" data-i="' + i + '">✕</button></div>' + (i === S.chat.length - 1 && m.ok && !chatBusy ? fuHtml() : '')) + '</div>';
 });
 return h;
 }
@@ -1483,21 +1539,40 @@ S.chat.push({ role: 'ai', text: '', wait: true, src: src }); if (S.chat.length >
 var msgs = []; eachA(S.chat, function (m) { if (!m.wait && m.text && !m.crisis) msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }); }); msgs = msgs.slice(-12);
 while (msgs.length && msgs[0].role !== 'user') msgs.shift();
 var acc = '', last = S.chat[S.chat.length - 1];
+var sTmr = 0, sPend = null, sFirst = true, sSeen = false;
+function sPaint(full, fresh) {
+last.wait = false; last.cont = false; last.live = true; last.text = full;
+if (!XZ.open) return;
+var i = S.chat.indexOf(last);
+if (fresh) {
+var log = $('#chatlog'); if (!log) return; log.innerHTML = chatLogHtml(); paintSay();
+var el = $('#msg' + i), bd = $('#xzb'); if (el && bd) { try { bd.scrollTop = Math.max(0, el.getBoundingClientRect().top - bd.getBoundingClientRect().top + bd.scrollTop - 8); } catch (e) { } }
+} else { var b = $('#msg' + i); b = b && b.querySelector('.msg-body'); if (b) b.innerHTML = mdToHtml(full); }
+}
+function xzOnPart(k) {
+var base = k ? acc : ''; sFirst = true; sSeen = false;
+return function (t) {
+sSeen = true; sPend = k ? joinCont(base, t) : t;
+if (sFirst) { sFirst = false; var f = sPend; sPend = null; sPaint(f, !k); return; }   /* 第一個字馬上畫，之後約每 0.1 秒更新 */
+if (!sTmr) { sTmr = setTimeout(function () { sTmr = 0; var p = sPend; sPend = null; if (p != null) sPaint(p, false); }, 100); }
+};
+}
 function done(r, st) {
-last.wait = false; last.cont = false; foldOld(); last.fold = false; last.ok = !!r; last.text = r || T('xzFail') + (st ? '（http ' + st + '）' : ''); last.ts = now();
+last.wait = false; last.cont = false; last.live = false; clearTimeout(sTmr); sTmr = 0; sPend = null; foldOld(); last.fold = false; last.ok = !!r; last.text = r || T('xzFail') + (st ? '（http ' + st + '）' : ''); last.ts = now();
 chatBusy = false; save(); if (XZ.open) paintChat(); else toast(T('xzReplied'));
 }
 (function round(k) {
 var ms = msgs.slice(); if (k) { ms.push({ role: 'assistant', content: acc }); ms.push({ role: 'user', content: T('xzGoOn') }); }
 var payload = { model: SVC.model, max_tokens: XZ2.maxTokens(), system: sysPrompt(wordQ), messages: ms };
 (function attempt(n) {
-ajax('POST', SVC.xz, payload, null, function (st, txt) {
+xzCall(payload, STREAM_OK ? xzOnPart(k) : null, function (st, txt) {
+clearTimeout(sTmr); sTmr = 0; sPend = null;
 var r = '', d = null;
 if (st === 200) { try { d = JSON.parse(txt); r = extractReply(d); } catch (e) { r = txt; } }
 if (!r && n < 2) { setTimeout(function () { attempt(n + 1); }, 900 * (n + 1)); return; }
 if (!r) { done(acc, acc ? 0 : st); return; }
 acc = k ? joinCont(acc, r) : r;
-if (k < 4 && cutOff(d, acc)) { last.wait = false; last.cont = true; last.text = acc; if (XZ.open) paintChat(); round(k + 1); return; }
+if (k < 4 && cutOff(d, acc)) { if (STREAM_OK) { sPaint(acc, false); } else { last.wait = false; last.cont = true; last.text = acc; if (XZ.open) paintChat(); } round(k + 1); return; }
 done(acc, st);
 });
 })(0);
@@ -4740,9 +4815,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 })();
 </script>
 <script>window.CR321_CFG={pfx:'pr321-',mode:'R',names:{zh:'321禱告服事',zs:'321祷告服事',en:'321 Prayer Ministry'},R:{needOb:true,tabs:['home','course','pray','serve'],pages:{lesson:['n'],verse:['id'],meet:['i']},subs:{pray:['ws','vs','tm'],serve:['min','meet','rules']},defaults:{pray:'ws',serve:'list'},vcat:['pray','vs']}};</script>
-<script src="coread.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109"></script>
+<script src="coread.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205"></script>
 <script src="xzm.js?v=xzm1103"></script>
 <script>try{XZM.install(XZM.preset.lesson());}catch(e){}</script>
-<script src="cpar.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109"></script>
+<script src="cpar.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205"></script>
 </body>
 </html>
