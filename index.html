@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
+<script>/* xc321-native：裝置語音，中文優先曉辰 */(function(){try{var ss=window.speechSynthesis;if(!ss||ss.__xc)return;var sp=ss.speak.bind(ss);ss.__xc=1;ss.speak=function(u){try{if(u&&!u.voice&&/^zh/i.test(u.lang||'')){var vs=ss.getVoices()||[];for(var i=0;i<vs.length;i++){if(/曉辰|晓辰|Xiaochen/i.test(vs[i].name||'')){u.voice=vs[i];u.lang=vs[i].lang||u.lang;break;}}}}catch(e){}return sp(u);};}catch(e){}})();</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=5">
 <meta name="theme-color" content="#1F3A93">
@@ -44,7 +46,7 @@
 <div id="toast" class="toast"></div>
 <script src="xz2.js?v=xz1103"></script>
 <script>
-var APPVER = '1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222';
+var APPVER = '1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224';
 var KEY = 'pr321';
 var SVC = { xz: 'https://xiaozhi-proxy.spch321.workers.dev', tts: 'https://azure-tts.spch321.workers.dev', model: 'claude-sonnet-4-6' };
 function $(s, r) { return (r || document).querySelector(s); }
@@ -121,7 +123,7 @@ zh: [['yunjhe', 'zh-TW-YunJheNeural'], ['yunfan', 'zh-CN-Yunfan:DragonHDLatestNe
 zs: [['yunfan', 'zh-CN-Yunfan:DragonHDLatestNeural'], ['xiaochen', 'zh-CN-Xiaochen:DragonHDLatestNeural'], ['yunjhe', 'zh-TW-YunJheNeural']],
 en: [['andrew', 'en-US-AndrewNeural'], ['emma', 'en-US-EmmaNeural'], ['brian', 'en-US-BrianNeural']]
 };
-function voiceName() { var vs = VOICES[L()], k = S.set.voice; for (var i = 0; i < vs.length; i++) if (vs[i][0] === k) return vs[i][1]; return vs[0][1]; }
+function voiceName() { var vs = VOICES[L()], k = S.set.xv ? S.set.voice : 'xiaochen', i; for (i = 0; i < vs.length; i++) if (vs[i][0] === k) return vs[i][1]; for (i = 0; i < vs.length; i++) if (vs[i][0] === 'xiaochen') return vs[i][1]; return vs[0][1]; }   /* 預設朗讀聲音：曉辰；自己選過（xv）才照選擇 */
 function rateAttr() { return '+0%'; }   /* rf1105：語速改用播放速度三檔（慢 .85／正常／快 1.2），雲端永遠以正常速度合成，快取才共用 */
 function ttsSpd() { var r = +S.set.spd; if (r === .85 || r === 1.2) return r; if (S.set.spd == null && +S.set.rate) return S.set.rate < 0 ? .85 : 1.2; return 1; }
 var BUSY = false;
@@ -848,7 +850,7 @@ var th = [['', T('auto')], ['light', T('light')], ['sepia', T('sepia')], ['dark'
 for (var t = 0; t < th.length; t++) h += '<button class="' + (S.set.theme === th[t][0] ? 'on' : '') + '" onclick="S.set.theme=\'' + th[t][0] + '\';save();render()">' + esc(th[t][1]) + '</button>';
 h += '</div></div>';
 h += '<div class="card" id="xzset"><p class="eyebrow">' + esc(L() === 'en' ? 'Xiaozhi settings' : '小智設定') + '</p>' + XZ2.settingsHtml() + '</div>';
-h += '<div class="card"><p class="eyebrow">' + esc(T('voice')) + '</p><label class="chk"><input type="checkbox" ' + (S.set.human ? 'checked' : '') + ' onchange="S.set.human=this.checked?1:0;save()">' + esc(T('humanVoice')) + '</label><select style="margin-top:10px" onchange="S.set.voice=this.value;save()">';
+h += '<div class="card"><p class="eyebrow">' + esc(T('voice')) + '</p><label class="chk"><input type="checkbox" ' + (S.set.human ? 'checked' : '') + ' onchange="S.set.human=this.checked?1:0;save()">' + esc(T('humanVoice')) + '</label><select style="margin-top:10px" onchange="S.set.voice=this.value;S.set.xv=1;save()">';
 var vs = VOICES[L()];
 for (var v = 0; v < vs.length; v++) h += '<option value="' + vs[v][0] + '"' + (voiceName() === vs[v][1] ? ' selected' : '') + '>' + esc(T('v_' + vs[v][0])) + '</option>';
 h += '</select><p class="eyebrow" style="margin-top:12px">' + esc(T('rate')) + '</p><div class="seg">';
@@ -4887,10 +4889,10 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 })();
 </script>
 <script>window.CR321_CFG={pfx:'pr321-',mode:'R',names:{zh:'321禱告服事',zs:'321祷告服事',en:'321 Prayer Ministry'},R:{needOb:true,tabs:['home','course','pray','serve'],pages:{lesson:['n'],verse:['id'],meet:['i']},subs:{pray:['ws','vs','tm'],serve:['min','meet','rules']},defaults:{pray:'ws',serve:'list'},vcat:['pray','vs']}};</script>
-<script src="coread.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222"></script>
+<script src="coread.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224"></script>
 <script src="xzm.js?v=xzm1103"></script>
 <script>try{XZM.install(XZM.preset.lesson());}catch(e){}</script>
-<script src="cpar.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222"></script>
+<script src="cpar.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224"></script>
 <script src="bgm321.js?v=bg1221h"></script>
 </body>
 </html>
