@@ -46,7 +46,7 @@
 <div id="toast" class="toast"></div>
 <script src="xz2.js?v=xz1103"></script>
 <script>
-var APPVER = '1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224';
+var APPVER = '1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224-sh1226';
 var KEY = 'pr321';
 var SVC = { xz: 'https://xiaozhi-proxy.spch321.workers.dev', tts: 'https://azure-tts.spch321.workers.dev', model: 'claude-sonnet-4-6' };
 function $(s, r) { return (r || document).querySelector(s); }
@@ -1799,7 +1799,7 @@ function renderCard() { var sz = CARD_SIZES[S.card.size] || CARD_SIZES.t, cv = d
 function cardBlob(url) { var b = atob(url.split(',')[1]), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Blob([a], { type: 'image/png' }); }
 function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function holdSave() { openHSheet('<div class="sheet-title">' + T('holdT') + '</div><div class="hl-tip">' + T('holdS') + '</div><div class="holdpv"><img src="' + cardImg + '" alt=""></div><div class="sheet-acts" style="margin-top:12px"><button class="btn" data-act="hclose">' + T('close') + '</button></div>'); }
-function shareFile() { var f; try { f = new File([cardBlob(cardImg)], '321-card.png', { type: 'image/png' }); } catch (e) { return false; } if (navigator.canShare && navigator.canShare({ files: [f] })) { var p = navigator.share({ files: [f], title: T('appName') }); if (p && p['catch']) p['catch'](function () { }); return true; } return false; }
+function shareFile() { var f; try { f = new File([cardBlob(cardImg)], '321-card.png', { type: 'image/png' }); } catch (e) { return false; } if (navigator.canShare && navigator.canShare({ files: [f] })) { var p = navigator.share({ files: [f] }); if (p && p['catch']) p['catch'](function () { }); return true; } return false; }
 function cardSave() { if (!cardImg) return; if (isIOS()) { if (!shareFile()) holdSave(); else toast(T('saveIOS')); return; } var a = document.createElement('a'); a.href = cardImg; a.download = '321-card-' + now() + '.png'; document.body.appendChild(a); a.click(); document.body.removeChild(a); toast(T('savedFile')); }
 function cardShare() { if (!cardImg) return; if (!shareFile()) cardSave(); }
 var px = { q: '', page: 1, items: [], busy: false, end: false };
@@ -4204,7 +4204,7 @@ function mx_strBytes(s){const a=new Uint8Array(s.length);for(let i=0;i<s.length;
     if (!b) return saveImg();
     const f = new File([b], fileBase() + (b.type === 'image/jpeg' ? '.jpg' : '.png'), { type: b.type === 'image/jpeg' ? 'image/jpeg' : 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) {
-      try { await navigator.share({ files: [f], text: sc(verseText() + (item.ref ? '\n—— ' + item.ref : '')) }); return; }
+      try { await navigator.share({ files: [f] }); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
     saveImg();
@@ -4889,10 +4889,10 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 })();
 </script>
 <script>window.CR321_CFG={pfx:'pr321-',mode:'R',names:{zh:'321禱告服事',zs:'321祷告服事',en:'321 Prayer Ministry'},R:{needOb:true,tabs:['home','course','pray','serve'],pages:{lesson:['n'],verse:['id'],meet:['i']},subs:{pray:['ws','vs','tm'],serve:['min','meet','rules']},defaults:{pray:'ws',serve:'list'},vcat:['pray','vs']}};</script>
-<script src="coread.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224"></script>
+<script src="coread.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224-sh1226"></script>
 <script src="xzm.js?v=xzm1103"></script>
 <script>try{XZM.install(XZM.preset.lesson());}catch(e){}</script>
-<script src="cpar.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224"></script>
+<script src="cpar.js?v=1.0.202610200230-vp1023-co1-gx1103-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-st1205-pn1220-gn1220bc-bg1221h-pn1222-xc1224-sh1226"></script>
 <script src="bgm321.js?v=bg1221h"></script>
 </body>
 </html>
